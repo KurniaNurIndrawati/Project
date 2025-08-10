@@ -1,0 +1,346 @@
+<!--
+PMO Application System Implementation - Web Report Template
+- Single-file HTML dashboard for PMO reporting across multiple PMs
+- Includes editable tables, status coloring, charts (Chart.js), and print-to-PDF
+
+How to use:
+1. Save this file as PMO_Application_Implementation_Report.html
+2. Open in a browser. Edit data directly in the table cells.
+3. Click "Refresh Charts" to update visuals after editing.
+4. Use "Print / Save as PDF" to export the report.
+
+Customize: replace sample data with your real project rows.
+-->
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Laporan PMO - Implementasi Application System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--accent:#0b5ed7;--ok:#2ea44f;--warn:#f0ad4e;--err:#d73a49;--card:#ffffff}
+    *{box-sizing:border-box;font-family:'Inter',system-ui,Arial,Helvetica,sans-serif}
+    body{margin:0;background:#f4f6f9;color:#222}
+    header{background:linear-gradient(90deg,#072146 0%,#0b73d7 100%);color:white;padding:18px}
+    header h1{margin:0;font-size:20px}
+    .container{max-width:1200px;margin:18px auto;padding:0 12px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    .card{background:var(--card);border-radius:10px;padding:14px;box-shadow:0 4px 20px rgba(12,18,28,0.06)}
+    .small{font-size:13px;color:#666}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;border:1px solid #e6e9ee;font-size:13px;text-align:left}
+    th{background:#fbfcfe}
+    .status-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+    .btn{display:inline-block;padding:8px 12px;border-radius:6px;background:var(--accent);color:white;text-decoration:none;cursor:pointer;border:none}
+    .btn.secondary{background:#6c757d}
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .flex{display:flex;gap:12px;align-items:center}
+    .project-name{font-weight:600}
+    .muted{color:#666}
+    .legend{display:flex;gap:10px;align-items:center;margin-top:8px}
+    .legend span{display:inline-flex;align-items:center;gap:6px}
+    .editable{background:#fffbe6}
+    footer{max-width:1200px;margin:18px auto;padding:12px;color:#666;font-size:13px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    /* status colors */
+    .status-OK{color:var(--ok)}
+    .status-WARN{color:var(--warn)}
+    .status-ERR{color:var(--err)}
+    /* printable tweaks */
+    @media print{header, .btn, .controls{display:none} body{background:white} .card{box-shadow:none}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>Laporan PMO – Implementasi Application System (Periode mingguan)</h1>
+      <div class="small">Disusun oleh: PMO | Tanggal: <span id="reportDate"></span></div>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="grid">
+      <!-- Main column -->
+      <div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="small">Ringkasan Eksekutif</div>
+              <div style="font-size:18px;font-weight:600;margin-top:6px">Status keseluruhan: <span id="overallStatus" class="status-WARN">On Track (Perlu Perhatian)</span></div>
+            </div>
+            <div class="controls">
+              <button class="btn" id="refreshCharts">Refresh Charts</button>
+              <button class="btn secondary" id="printBtn">Print / Save as PDF</button>
+            </div>
+          </div>
+
+          <div style="margin-top:12px" id="execNotes">
+            <p class="small">Progres rata-rata portfolio: <strong id="avgProgress">-</strong></p>
+            <p class="small">Catatan singkat: Modul Finance dan CRM mengalami keterlambatan karena approval dan integrasi; HRIS berjalan stabil.</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="small">Tabel Status Proyek</div>
+              <div style="font-weight:600">Detail per PM / Proyek</div>
+            </div>
+            <div class="small muted">Klik ganda sel untuk edit, lalu tekan "Refresh Charts"</div>
+          </div>
+
+          <div style="overflow:auto;margin-top:8px">
+            <table id="projectTable">
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>PM</th>
+                  <th>Proyek / Modul</th>
+                  <th>Target Selesai</th>
+                  <th>Progress %</th>
+                  <th>Status</th>
+                  <th>Isu Utama</th>
+                  <th>Aksi Selanjutnya</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- sample rows -->
+                <tr>
+                  <td>1</td>
+                  <td>Andi</td>
+                  <td class="project-name">ERP – Finance & Procurement</td>
+                  <td>30 Sep 2025</td>
+                  <td class="editable">68</td>
+                  <td class="editable">W</td>
+                  <td class="editable">Approval COA belum lengkap</td>
+                  <td class="editable">Follow-up BPO Finance</td>
+                </tr>
+                <tr>
+                  <td>2</td>
+                  <td>Sari</td>
+                  <td class="project-name">CRM – Sales & Marketing</td>
+                  <td>10 Okt 2025</td>
+                  <td class="editable">70</td>
+                  <td class="editable">W</td>
+                  <td class="editable">Integrasi API ke SAP belum stabil</td>
+                  <td class="editable">Koordinasi vendor integrasi</td>
+                </tr>
+                <tr>
+                  <td>3</td>
+                  <td>Budi</td>
+                  <td class="project-name">HRIS – Payroll & Attendance</td>
+                  <td>25 Sep 2025</td>
+                  <td class="editable">78</td>
+                  <td class="editable">G</td>
+                  <td class="editable">-</td>
+                  <td class="editable">UAT final</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="small">Isu Kritis & Risiko</div>
+              <div style="font-weight:600">Top Risks</div>
+            </div>
+            <div class="small muted">Eskalasi bila status = R</div>
+          </div>
+
+          <table id="riskTable" style="margin-top:8px">
+            <thead>
+              <tr>
+                <th>Risiko / Isu</th>
+                <th>Dampak</th>
+                <th>Probabilitas</th>
+                <th>PIC</th>
+                <th>Status Penanganan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Integrasi CRM–SAP gagal sinkron</td>
+                <td>Tinggi</td>
+                <td>Tinggi</td>
+                <td>Sari</td>
+                <td>Vendor perbaikan</td>
+              </tr>
+              <tr>
+                <td>Approval dokumen Finance tertunda</td>
+                <td>Sedang</td>
+                <td>Sedang</td>
+                <td>Andi</td>
+                <td>Eskalasi SC</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+
+      <!-- Right column -->
+      <div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="small">Portfolio Snapshot</div>
+              <div style="font-weight:600">Ringkasan Visual</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <canvas id="statusPie" width="300" height="200"></canvas>
+          </div>
+
+          <div style="margin-top:10px">
+            <div class="legend">
+              <span><span class="status-dot" style="background:var(--ok)"></span>On Track (G)</span>
+              <span><span class="status-dot" style="background:var(--warn)"></span>Perlu Perhatian (W)</span>
+              <span><span class="status-dot" style="background:var(--err)"></span>Kritis (R)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="small">Progress per Proyek</div>
+          <canvas id="progressBar" width="360" height="260" style="margin-top:8px"></canvas>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="small">Summary Anggaran</div>
+          <table style="margin-top:8px">
+            <thead><tr><th>Proyek</th><th>Budget Plan</th><th>Realisasi</th></tr></thead>
+            <tbody>
+              <tr><td>ERP Finance</td><td>1.2M</td><td>850M</td></tr>
+              <tr><td>CRM</td><td>800M</td><td>500M</td></tr>
+              <tr><td>HRIS</td><td>400M</td><td>300M</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Action plan and next week -->
+    <div class="card" style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="small">Rencana Minggu Depan</div>
+          <div style="font-weight:600">Key Actions</div>
+        </div>
+      </div>
+      <ul style="margin-top:10px">
+        <li>Selesaikan UAT HRIS (Budi)</li>
+        <li>Finalisasi API CRM–SAP (Sari)</li>
+        <li>Follow-up approval Finance & eskalasi jika perlu (Andi)</li>
+        <li>Rapat Steering Committee: 12 Agustus 2025</li>
+      </ul>
+    </div>
+
+  </div>
+
+  <footer>
+    PMO • Laporan ini otomatis dihasilkan dari data input PM. Update tabel, klik "Refresh Charts" lalu cetak.
+  </footer>
+
+  <script>
+    // set report date
+    document.getElementById('reportDate').textContent = new Date().toLocaleDateString('id-ID');
+
+    // helper to read table data
+    function readProjectTable(){
+      const tbody = document.querySelector('#projectTable tbody');
+      const rows = [...tbody.querySelectorAll('tr')];
+      return rows.map(r=>{
+        const cells = [...r.querySelectorAll('td')];
+        return {
+          no: cells[0].textContent.trim(),
+          pm: cells[1].textContent.trim(),
+          name: cells[2].textContent.trim(),
+          target: cells[3].textContent.trim(),
+          progress: parseFloat(cells[4].textContent.trim()) || 0,
+          status: (cells[5].textContent.trim()||'').toUpperCase(),
+          issue: cells[6].textContent.trim(),
+          action: cells[7].textContent.trim()
+        }
+      })
+    }
+
+    // chart instances
+    let pieChart, barChart;
+
+    function buildCharts(){
+      const data = readProjectTable();
+      const totals = {G:0,W:0,R:0};
+      const labels = [];
+      const prog = [];
+      data.forEach(d=>{
+        labels.push(d.name);
+        prog.push(d.progress);
+        if(d.status==='G' || d.status==='H' || d.status==='HIJAU') totals.G++;
+        else if(d.status==='W' || d.status==='K' || d.status==='KUNING') totals.W++;
+        else if(d.status==='R' || d.status==='M' || d.status==='MERAH') totals.R++;
+        else totals.W++; // default to warning
+      });
+
+      // pie
+      const pieCtx = document.getElementById('statusPie').getContext('2d');
+      if(pieChart) pieChart.destroy();
+      pieChart = new Chart(pieCtx,{type:'pie',data:{labels:['On Track','Perlu Perhatian','Kritis'],datasets:[{data:[totals.G,totals.W,totals.R],backgroundColor:['var(--ok)','var(--warn)','var(--err)']}]});
+
+      // bar
+      const barCtx = document.getElementById('progressBar').getContext('2d');
+      if(barChart) barChart.destroy();
+      barChart = new Chart(barCtx,{type:'bar',data:{labels:labels,datasets:[{label:'Progress %',data:prog,backgroundColor:'rgba(11,93,215,0.9)'}]},options:{scales:{y:{beginAtZero:true,max:100}}}});
+
+      // update summary
+      const avg = prog.length? (prog.reduce((a,b)=>a+b,0)/prog.length).toFixed(1)+'%':'-';
+      document.getElementById('avgProgress').textContent = avg;
+
+      // overall status logic
+      const totalProjects = labels.length;
+      const redCount = totals.R;
+      const warnCount = totals.W;
+      const okCount = totals.G;
+      const statusEl = document.getElementById('overallStatus');
+      if(redCount>0) {statusEl.textContent='Critical Attention Required'; statusEl.className='status-ERR';}
+      else if(warnCount>0 && warnCount/totalProjects>=0.4){statusEl.textContent='At Risk (Multiple Projects)'; statusEl.className='status-WARN';}
+      else {statusEl.textContent='On Track'; statusEl.className='status-OK';}
+    }
+
+    // make editable cells double-click
+    document.querySelectorAll('.editable').forEach(cell=>{
+      cell.addEventListener('dblclick',e=>{
+        const cur = e.target;
+        const prev = cur.textContent;
+        const input = document.createElement('input');
+        input.value = prev;
+        input.style.width = '100%';
+        cur.textContent = '';
+        cur.appendChild(input);
+        input.focus();
+        input.addEventListener('blur',()=>{ cur.textContent = input.value; cur.classList.remove('editing'); });
+        input.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ input.blur(); }});
+      });
+    });
+
+    // click handlers
+    document.getElementById('refreshCharts').addEventListener('click',()=>{
+      // remove any remaining input elements by blurring
+      document.querySelectorAll('#projectTable input').forEach(i=>i.blur());
+      buildCharts();
+    });
+    document.getElementById('printBtn').addEventListener('click',()=>window.print());
+
+    // initial build
+    buildCharts();
+  </script>
+</body>
+</html>
